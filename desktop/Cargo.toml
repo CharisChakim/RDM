@@ -15,7 +15,11 @@ rdm-core = { path = "../core" }
 rfd = "0.15"
 slint = { version = "1.18", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "unstable-winit-030"] }
 tray-icon = "0.21"
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 winreg = "0.55"
+
+[dev-dependencies]
+i-slint-backend-testing = "1.18"
 
 [build-dependencies]
 slint-build = "1.18"

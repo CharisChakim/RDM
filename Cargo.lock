@@ -4341,7 +4341,7 @@ dependencies = [
 
 [[package]]
 name = "rdm-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -4351,7 +4351,7 @@ dependencies = [
 
 [[package]]
 name = "rdm-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -4363,23 +4363,25 @@ dependencies = [
 
 [[package]]
 name = "rdm-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "chrono",
  "dirs",
+ "i-slint-backend-testing",
  "rdm-core",
  "rfd",
  "slint",
  "slint-build",
  "tray-icon",
+ "windows",
  "winreg",
  "winresource",
 ]
 
 [[package]]
 name = "rdm-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "anyhow",

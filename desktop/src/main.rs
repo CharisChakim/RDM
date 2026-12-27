@@ -7,9 +7,10 @@ mod tray;
 
 use rdm_core::{Core, Hooks, Job, Kind, Settings, Status, View};
 use slint::winit_030::WinitWindowAccessor;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -261,6 +262,19 @@ fn segments(v: &View) -> Vec<Seg> {
 
 // ---- drawing ----------------------------------------------------------------------------------
 
+fn update_rows(model: &VecModel<Row>, rows: Vec<Row>) {
+    // Resetting a Slint list destroys the TouchArea between the two clicks.
+    if model.row_count() != rows.len() || model.iter().zip(&rows).any(|(old, new)| old.id != new.id) {
+        model.set_vec(rows);
+        return;
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&row) {
+            model.set_row_data(i, row);
+        }
+    }
+}
+
 fn refresh() {
     with_ui(|ui| {
         if !ui.win.window().is_visible() {
@@ -295,7 +309,7 @@ fn refresh() {
                 }
             })
             .collect();
-        ui.rows.set_vec(rows);
+        update_rows(&ui.rows, rows);
 
         let count = |f: &str| match views.iter().filter(|v| matches(v, f)).count() {
             0 => String::new(),
@@ -326,7 +340,7 @@ fn refresh() {
         ui.win.set_can_resume(sel.iter().any(|v| matches!(v.status, Status::Paused | Status::Error)));
         ui.win.set_can_stop(sel.iter().any(|v| v.status == Status::Downloading));
         ui.win.set_can_delete(!sel.is_empty());
-        ui.win.set_can_open_folder(sel.len() == 1 && sel[0].path.is_some());
+        ui.win.set_can_open_folder(sel.len() == 1);
 
         let one = (sel.len() == 1).then(|| sel[0]);
         ui.win.set_detail(one.is_some());
@@ -454,14 +468,38 @@ fn selected_ids() -> Vec<u64> {
     ids
 }
 
-fn open_path(path: &std::path::Path, folder: bool) {
-    let mut cmd = std::process::Command::new("explorer.exe");
-    if folder {
-        cmd.arg(format!("/select,{}", path.display()));
-    } else {
-        cmd.arg(path);
+fn completed_file(status: Status, path: Option<&Path>) -> Option<&Path> {
+    path.filter(|p| status == Status::Completed && p.is_file())
+}
+
+fn shell_open(path: &Path) -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+    let Ok(path) = std::path::absolute(path) else { return false };
+    // SAFETY: the UTF-16 path lives through the call. No command line or parameters.
+    let result = unsafe { ShellExecuteW(None, None, &HSTRING::from(path.as_path()), None, None, SW_SHOWNORMAL) };
+    result.0 as isize > 32
+}
+
+fn open_download(id: u64, folder: bool) {
+    let Some((status, dir, path)) = core().download_location(id) else { return };
+    if let Some(file) = completed_file(status, path.as_deref()) {
+        if !folder && shell_open(file) {
+            return;
+        }
+        // Also reveal the file if Windows has no default application for its type.
+        if std::process::Command::new("explorer.exe").arg("/select,").arg(file).spawn().is_ok() {
+            return;
+        }
     }
-    let _ = cmd.spawn();
+    if !dir.is_dir() || !shell_open(&dir) {
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("RDM")
+            .set_description(format!("Could not open the download folder:\n{}", dir.display()))
+            .show();
+    }
 }
 
 fn wire(win: &AppWindow) {
@@ -485,15 +523,7 @@ fn wire(win: &AppWindow) {
         });
         refresh();
     });
-    win.on_row_activated(|id| {
-        let id = id as u64;
-        let Some(v) = core().views().into_iter().find(|v| v.id == id) else { return };
-        match (v.status, v.path) {
-            (Status::Completed, Some(p)) => open_path(&p, false),
-            (Status::Paused | Status::Error, _) => core().resume(&[id]),
-            _ => {}
-        }
-    });
+    win.on_row_activated(|id| open_download(id as u64, false));
     win.on_filter_chosen(|key| {
         with_ui(|ui| ui.filter = key.to_string());
         refresh();
@@ -541,9 +571,7 @@ fn wire(win: &AppWindow) {
     });
     win.on_folder_clicked(|| {
         if let [id] = selected_ids()[..] {
-            if let Some(p) = core().path_of(id) {
-                open_path(&p, true);
-            }
+            open_download(id, true);
         }
     });
     win.on_options_clicked(|| {
@@ -596,6 +624,56 @@ fn wire(win: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_open_existing_completed_files() {
+        let path = std::env::current_exe().unwrap();
+        let file = Some(path.as_path());
+        assert_eq!(completed_file(Status::Completed, file), file);
+        for status in [Status::Downloading, Status::Paused, Status::Error] {
+            assert_eq!(completed_file(status, file), None);
+        }
+        assert_eq!(completed_file(Status::Completed, None), None);
+        assert_eq!(completed_file(Status::Completed, Some(&path.join("missing"))), None);
+    }
+
+    #[test]
+    fn double_click_survives_selection_and_progress_updates() {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        use std::cell::Cell;
+
+        i_slint_backend_testing::init_no_event_loop();
+        let win = AppWindow::new().unwrap();
+        win.window().set_size(slint::LogicalSize::new(1120., 660.));
+        let rows = Rc::new(VecModel::from(vec![Row { id: 7, ..Default::default() }]));
+        win.set_rows(ModelRc::from(rows.clone()));
+        let model = rows.clone();
+        win.on_row_pressed(move |id, _, _| {
+            update_rows(&model, vec![Row { id, selected: true, ..Default::default() }]);
+        });
+        let opened = Rc::new(Cell::new(0));
+        let count = opened.clone();
+        win.on_row_activated(move |id| {
+            assert_eq!(id, 7);
+            count.set(count.get() + 1);
+        });
+        win.show().unwrap();
+
+        let click = || {
+            let position = slint::LogicalPosition::new(350., 110.); // First row, file name column
+            let button = PointerEventButton::Left;
+            win.window().dispatch_event(WindowEvent::PointerMoved { position });
+            win.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
+            win.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        click();
+        assert!(rows.row_data(0).unwrap().selected);
+        assert_eq!(opened.get(), 0);
+        update_rows(&rows, vec![Row { id: 7, selected: true, pct: 0.5, ..Default::default() }]);
+        click();
+        assert_eq!(opened.get(), 1);
+    }
 
     #[test]
     fn recognises_video_pages() {

@@ -3,7 +3,7 @@
 
 Unicode true
 !define APP "RDM"
-!define VERSION "0.1.0"
+!define VERSION "0.1.1"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
 Name "RDM - Rust Download Manager"

@@ -1,6 +1,29 @@
+<img src="extension/icon128.png" width="96" alt="RDM logo">
+
 # RDM: Rust Download Manager
 
-A personal IDM-style download manager: a multi-connection Rust engine, a native desktop UI, and a Chrome/Edge extension that takes over browser downloads and detects videos.
+A personal IDM-style download manager for Windows: a multi-connection Rust engine, a native desktop UI, and a Chrome/Edge extension that takes over browser downloads and detects videos.
+
+## Quick start
+
+You need Windows and a stable [Rust toolchain](https://rustup.rs).
+
+1. **Run the app:** `cargo run --release -p rdm-desktop`
+2. **Add the browser extension:** see [Install the extension](#install-the-extension-chrome--edge).
+3. **Optional tools:** [yt-dlp](https://github.com/yt-dlp/yt-dlp) and Node for video pages such as YouTube, `ffmpeg` to produce `.mp4` files from streams, and NSIS to build the installer.
+
+## Using the app
+
+- **Add a download:** click **Add URL** or press `Ctrl+V` in the list. It accepts a file link, an `.m3u8` stream or a video page, and offers a quality picker when there is more than one choice.
+- **Double-click a finished download** to open the file with its default app. If Windows has no app for that file type, RDM shows the file in Explorer.
+- **Double-click an unfinished, failed or moved download** to open its download folder. To continue a download, use **Resume**.
+- **Open Folder** shows the selected file in Explorer.
+- **Manage the list:** **Resume**, **Stop**, **Delete** and **Delete Completed**. Delete asks whether to only remove the entry or also delete the file.
+- **Select several:** `Ctrl+click`, `Shift+click` or `Ctrl+A`. `Delete` removes the selection.
+- **Filter:** the sidebar groups downloads by type (compressed, documents, music, programs, video) and by status (unfinished, finished).
+- **Options:** download folder, connections per download (1 to 32) and **Start with Windows**.
+
+## Project layout
 
 ```
 engine/      download engine (library) + tests
@@ -21,27 +44,49 @@ bench/       IDM vs RDM benchmark script + local test server (Range, per-connect
 - **HLS (`.m3u8`).** RDM lists every quality in a master playlist. The app's Add URL dialog and the extension's video menu let you pick one, and the default is the best quality. When a quality has a separate audio track (`EXT-X-MEDIA TYPE=AUDIO`), RDM downloads that track too, preferring AAC when a video is listed once per audio codec. Segments download in parallel and are written in order. RDM handles AES-128 encryption and fMP4 (`EXT-X-MAP`). If `ffmpeg` is on PATH, the result is remuxed or muxed to `.mp4` without re-encoding. Without ffmpeg, video and audio are kept as separate files.
 - **Video pages: YouTube, Vimeo, Instagram, X, TikTok and others.** These sites don't expose plain media URLs, so RDM asks [yt-dlp](https://github.com/yt-dlp/yt-dlp) to resolve the page into stream URLs. It offers one choice per resolution, preferring H.264 and stereo AAC for compatibility, plus an audio-only option. The RDM engine then downloads video and audio at the same time, each multi-connection and resumable, and ffmpeg joins them. This is the same split IDM uses: something finds the streams, and the engine downloads them. Install yt-dlp with `winget install yt-dlp.yt-dlp`. For YouTube it uses Node as its JavaScript runtime.
 
-## Run
+## Build and run
+
+Run all tests:
 
 ```bash
-cargo test -p rdm-engine
+cargo test
 ```
 
-```bash
-cargo run --release -p rdm-cli -- https://example.com/file.zip -c 8 -d .
-```
+Run the desktop app:
 
 ```bash
 cargo run --release -p rdm-desktop
 ```
 
-To build the per-user installer (`target/release/RDM_<version>_x64-setup.exe`), build the app and then run NSIS (`winget install NSIS.NSIS`):
+Use the command-line front end:
 
 ```bash
+cargo run --release -p rdm-cli -- https://example.com/file.zip -c 8 -d .
+```
+
+| Flag | Meaning |
+|---|---|
+| `-d`, `--dir` | Folder to save into (default: current folder) |
+| `-c`, `--connections` | Number of connections (default: 8) |
+| `-H`, `--header` | Extra request header, can be repeated |
+| `-o`, `--output` | File name. Naming an unfinished download resumes it |
+
+Build the per-user installer (`target/release/RDM_<version>_x64-setup.exe`) with NSIS (`winget install NSIS.NSIS`):
+
+```bash
+cargo build --release -p rdm-desktop
 makensis installer/rdm.nsi
 ```
 
 Use the release build or the installed app. The debug build (`target/debug/RDM.exe`) opens a console window on purpose, for logs.
+
+The installer puts RDM in `%LOCALAPPDATA%\Programs\RDM`. The download list and settings live in `%APPDATA%\dev.rdm.app`, so they survive updates and uninstalling.
+
+### Updating
+
+1. Pull the latest code and build the installer as above.
+2. Run the installer. It closes a running RDM and replaces it.
+3. Open `chrome://extensions` (or `edge://extensions`), click **Reload** on RDM Integration, then refresh tabs that were already open.
 
 `RDM.exe <url>` works like `IDMan.exe /d <url>`: the URL goes through Add URL, including the quality picker for streams and video pages. If RDM is already running, it hands the URL to the running copy.
 
@@ -75,6 +120,17 @@ What the extension does:
 - **Video:** media responses (`video/*`, `audio/*`, HLS playlists, ≥256 KB) are listed per tab. Each HLS stream is expanded into its qualities, and child playlists (single qualities, audio tracks) are hidden because they would only repeat those choices. Like IDM's panel, a **Download this video** button pins itself to the corner of a video as soon as it starts playing. It only does this for real videos (at least 320×180 and longer than 10 s, so not ads or animated thumbnails), it also shows on hover, and × hides it for that page. When playback starts, the qualities are fetched in the background, and the button shows the best one (for example `2160p60`). On YouTube, clicking opens the full list in about 60 ms instead of after the ~10 s yt-dlp needs. If the network shows nothing usable, as on YouTube, the list comes from the page itself through yt-dlp. The popup has the same list and a **Find qualities** button.
 - **Files linked on the page:** the popup scans the page for links to downloadable files (archives, installers, documents, audio and video, plus any `<a download>`). Tick the ones you want and send them to RDM together, like IDM's "Download all links".
 - **Right-click → Download with RDM** works on links, images, video and audio.
+
+## Benchmark
+
+`bench/compare.ps1` times IDM and RDM on the same URL, alternating runs. It needs IDM installed and the RDM command-line build:
+
+```powershell
+cargo build --release -p rdm-cli
+.\bench\compare.ps1 -Url https://proof.ovh.net/files/10Mb.dat -Size 10485760 -Rounds 2
+```
+
+`-Size` must be the exact size of the file in bytes. For a local, repeatable test, `node bench/serve.js <sizeMiB> [perConnectionKiBps] [port]` serves a generated file at `http://127.0.0.1:47950/test.bin`.
 
 ## Known gaps vs IDM
 

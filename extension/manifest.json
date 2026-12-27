@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RDM Integration",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sends browser downloads and detected videos to RDM (Rust Download Manager).",
   "permissions": ["webRequest", "downloads", "cookies", "tabs", "storage", "contextMenus"],
   "host_permissions": ["<all_urls>"],

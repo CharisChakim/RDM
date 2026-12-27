@@ -218,6 +218,13 @@ impl Core {
         self.data.lock().unwrap().entries.iter().find(|e| e.id == id).and_then(|e| e.path.clone())
     }
 
+    /// The original destination is known even before the server provides a file name.
+    pub fn download_location(&self, id: u64) -> Option<(Status, PathBuf, Option<PathBuf>)> {
+        let data = self.data.lock().unwrap();
+        let entry = data.entries.iter().find(|e| e.id == id)?;
+        Some((entry.status, entry.req.dir.clone(), entry.path.clone()))
+    }
+
     pub fn settings(&self) -> Settings {
         self.data.lock().unwrap().settings.clone()
     }
