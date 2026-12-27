@@ -15,8 +15,8 @@ You need Windows and a stable [Rust toolchain](https://rustup.rs).
 ## Using the app
 
 - **Add a download:** click **Add URL** or press `Ctrl+V` in the list. It accepts a file link, an `.m3u8` stream or a video page, and offers a quality picker when there is more than one choice.
-- **Double-click a finished download** to open the file with its default app. If Windows has no app for that file type, RDM shows the file in Explorer.
-- **Double-click an unfinished, failed or moved download** to open its download folder. To continue a download, use **Resume**.
+- **Double-click a download** to choose **Open File** or **Open Folder**. **Open File** is available for finished downloads that are still in place and opens the file with its default app; if Windows has no app for that file type, RDM shows the file in Explorer. Unfinished, failed or moved downloads can still be opened in their folder. To continue a download, use **Resume**.
+- **See where files go:** each row shows its folder under the file name.
 - **Open Folder** shows the selected file in Explorer.
 - **Manage the list:** **Resume**, **Stop**, **Delete** and **Delete Completed**. Delete asks whether to only remove the entry or also delete the file.
 - **Select several:** `Ctrl+click`, `Shift+click` or `Ctrl+A`. `Delete` removes the selection.

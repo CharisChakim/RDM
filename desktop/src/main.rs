@@ -35,6 +35,8 @@ struct Ui {
     order: Vec<u64>,
     /// What the quality dialog offers, in the same order.
     pending: Vec<Job>,
+    /// Download whose Open File / Open Folder dialog is showing.
+    open_target: Option<u64>,
 }
 
 fn core() -> &'static Arc<Core> {
@@ -91,6 +93,7 @@ fn main() {
             filter: "all".into(),
             order: vec![],
             pending: vec![],
+            open_target: None,
         })
     });
     let _tray = tray::create(show_window, quit);
@@ -230,6 +233,11 @@ fn eta(v: &View) -> String {
     }
 }
 
+/// Folder shown in the list under the file name; the download folder until the file has a path.
+fn folder_text(path: Option<&Path>, fallback: &Path) -> String {
+    path.and_then(Path::parent).filter(|p| !p.as_os_str().is_empty()).unwrap_or(fallback).display().to_string()
+}
+
 fn date(secs: u64, fmt: &str) -> String {
     chrono::DateTime::from_timestamp(secs as i64, 0)
         .map(|d| d.with_timezone(&chrono::Local).format(fmt).to_string())
@@ -286,6 +294,7 @@ fn refresh() {
         shown.sort_by(|a, b| b.id.cmp(&a.id));
         ui.order = shown.iter().map(|v| v.id).collect();
 
+        let folder = core().settings().dir;
         let rows: Vec<Row> = shown
             .iter()
             .map(|v| {
@@ -304,6 +313,7 @@ fn refresh() {
                     rate: if downloading { format!("{}/s", size(v.speed)) } else { String::new() }.into(),
                     conns: if downloading { v.connections.to_string() } else { String::new() }.into(),
                     added: date(v.added, "%d/%m/%y %H:%M").into(),
+                    path: folder_text(v.path.as_deref(), &folder).into(),
                     tip: v.error.clone().unwrap_or_else(|| v.url.clone()).into(),
                     selected: ui.selected.contains(&v.id),
                 }
@@ -502,6 +512,32 @@ fn open_download(id: u64, folder: bool) {
     }
 }
 
+fn ask_open(id: u64) {
+    let Some((status, dir, path)) = core().download_location(id) else { return };
+    let ready = completed_file(status, path.as_deref()).is_some();
+    let note = if ready {
+        ""
+    } else if status == Status::Completed {
+        "The file is no longer at this location. Open the folder to look for it."
+    } else {
+        "This download is not finished yet. Open its folder to find the file."
+    };
+    let name = path
+        .as_deref()
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Download".into());
+    let full_path = path.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| dir.display().to_string());
+    with_ui(|ui| {
+        ui.open_target = Some(id);
+        ui.win.set_open_name(name.into());
+        ui.win.set_open_path(full_path.into());
+        ui.win.set_open_note(note.into());
+        ui.win.set_open_can_file(ready);
+        ui.win.set_dialog("open".into());
+    });
+}
+
 fn wire(win: &AppWindow) {
     win.on_row_pressed(|id, ctrl, shift| {
         let id = id as u64;
@@ -523,7 +559,17 @@ fn wire(win: &AppWindow) {
         });
         refresh();
     });
-    win.on_row_activated(|id| open_download(id as u64, false));
+    win.on_row_activated(|id| ask_open(id as u64));
+    win.on_open_choice(|file| {
+        let mut id = None;
+        with_ui(|ui| {
+            ui.win.set_dialog("".into());
+            id = ui.open_target.take();
+        });
+        if let Some(id) = id {
+            open_download(id, !file);
+        }
+    });
     win.on_filter_chosen(|key| {
         with_ui(|ui| ui.filter = key.to_string());
         refresh();
@@ -689,6 +735,14 @@ mod tests {
         assert_eq!((chip_label("Movie.MP4"), category_of("Movie.MP4")), ("MP4".to_string(), 5));
         assert_eq!((chip_label("noext"), category_of("noext")), ("FILE".to_string(), 0));
         assert_eq!(chip_label("x.appimage"), "FILE");
+    }
+
+    #[test]
+    fn folder_under_file_name() {
+        let fallback = Path::new(r"D:\Downloads");
+        assert_eq!(folder_text(Some(Path::new(r"D:\Files\setup.exe")), fallback), r"D:\Files");
+        assert_eq!(folder_text(Some(Path::new("setup.exe")), fallback), r"D:\Downloads");
+        assert_eq!(folder_text(None, fallback), r"D:\Downloads");
     }
 
     #[test]

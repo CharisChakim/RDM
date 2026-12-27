@@ -17,6 +17,8 @@ export struct Row {
     rate: string,
     conns: string,
     added: string,
+    // folder holding the file, shown under the file name
+    path: string,
     tip: string,
     selected: bool,
 }
@@ -167,7 +169,7 @@ component RowView inherits Rectangle {
     in property <bool> narrow;
     callback pressed(int, bool, bool);
     callback activated(int);
-    height: 40px;
+    height: 44px;
     background: root.entry.selected ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
     ta := TouchArea {
         pointer-event(e) => {
@@ -190,7 +192,14 @@ component RowView inherits Rectangle {
             alignment: center;
             Chip { label: root.entry.ext; tint: Theme.cat-color(root.entry.cat); }
         }
-        Cell { text: root.entry.name; horizontal-stretch: 1; min-width: 80px; font-weight: 500; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 80px;
+            alignment: center;
+            spacing: 1px;
+            Cell { text: root.entry.name; horizontal-stretch: 1; font-weight: 500; }
+            Text { text: root.entry.path; font-size: 11px; color: Theme.muted; overflow: elide; }
+        }
         Cell { text: root.entry.size; width: 76px; color: Theme.muted; }
         HorizontalLayout {
             width: 150px;
@@ -396,9 +405,15 @@ export component AppWindow inherits Window {
     in-out property <int> opt-conns;
     in-out property <bool> opt-autostart;
     in property <int> delete-count;
+    in property <string> open-name;
+    in property <string> open-path;
+    in property <string> open-note;
+    in property <bool> open-can-file;
 
     callback row-pressed(int, bool, bool);
     callback row-activated(int);
+    // true = open the file, false = open its folder
+    callback open-choice(bool);
     callback filter-chosen(string);
     callback add-clicked();
     callback add-submit(string);
@@ -460,9 +475,14 @@ export component AppWindow inherits Window {
                     padding-right: 14px;
                     VerticalLayout {
                         alignment: center;
-                        Image { source: @image-url("icons/app.png"); width: 26px; height: 26px; }
+                        Image { source: @image-url("icons/app.png"); width: 30px; height: 30px; }
                     }
-                    Text { text: "RDM"; font-size: 17px; font-weight: 700; vertical-alignment: center; color: Theme.text; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 0px;
+                        Text { text: "RDM"; font-size: 17px; font-weight: 700; color: Theme.text; }
+                        Text { text: "Fast. Light. Rust."; font-size: 10px; font-weight: 600; letter-spacing: 0.4px; color: Theme.muted; }
+                    }
                 }
                 ToolButton { icon: @image-url("icons/add.svg"); text: "Add URL"; primary: true; clicked => { root.add-clicked(); } }
                 VerticalLayout { alignment: center; padding-left: 4px; padding-right: 4px; Separator { } }
@@ -673,6 +693,20 @@ export component AppWindow inherits Window {
             spacing: 8px;
             Button { text: "Cancel"; clicked => { root.dialog = ""; keys.focus(); } }
             Button { text: "Save"; primary: true; clicked => { root.options-save(); } }
+        }
+    }
+
+    if root.dialog == "open": Modal {
+        title: "Open download";
+        Text { text: root.open-name; font-weight: 600; color: Theme.text; overflow: elide; }
+        Text { text: root.open-path; font-size: 12px; color: Theme.muted; overflow: elide; }
+        if root.open-note != "": Text { text: root.open-note; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Cancel"; clicked => { root.dialog = ""; keys.focus(); } }
+            Button { text: "Open Folder"; primary: !root.open-can-file; clicked => { root.open-choice(false); } }
+            Button { text: "Open File"; primary: true; enabled: root.open-can-file; clicked => { root.open-choice(true); } }
         }
     }
 
