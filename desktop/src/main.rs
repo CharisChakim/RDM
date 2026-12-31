@@ -5,6 +5,7 @@
 mod autostart;
 mod tray;
 
+use rdm_core::ytdlp::is_video_page;
 use rdm_core::{Core, Hooks, Job, Kind, Settings, Status, View};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -384,16 +385,6 @@ fn refresh() {
 
 // ---- actions ----------------------------------------------------------------------------------
 
-const VIDEO_SITES: [&str; 13] = [
-    "youtube.com", "youtu.be", "vimeo.com", "instagram.com", "x.com", "twitter.com", "tiktok.com",
-    "facebook.com", "fb.watch", "dailymotion.com", "twitch.tv", "reddit.com", "bilibili.com",
-];
-
-fn is_video_page(url: &str) -> bool {
-    let host = url.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("").to_ascii_lowercase();
-    VIDEO_SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}")))
-}
-
 fn select_only(id: u64) {
     with_ui(|ui| {
         ui.selected = HashSet::from([id]);
@@ -462,7 +453,7 @@ fn submit_url(url: String) {
                 cs.into_iter()
                     .map(|c| {
                         let note = if c.audio_url.is_some() { "video + audio, merged" } else { "" };
-                        let job = Job { url: c.url, kind: Some(c.kind), audio_url: c.audio_url, headers: c.headers, file_name: Some(c.file_name) };
+                        let job = Job { url: c.url, kind: Some(c.kind), audio_url: c.audio_url, headers: c.headers, file_name: Some(c.file_name), ..Default::default() };
                         (c.label, note.to_string(), job)
                     })
                     .collect()

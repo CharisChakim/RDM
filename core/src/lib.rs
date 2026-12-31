@@ -1,6 +1,7 @@
 //! Everything RDM does besides drawing: the download list, persistence, the localhost API for the
-//! browser extension and the yt-dlp resolver. UIs call into `Core` and get told when to redraw.
+//! browser extension, the MCP server for AI agents and the yt-dlp resolver. UIs call into `Core` and get told when to redraw.
 
+mod mcp;
 mod server;
 mod store;
 pub mod ytdlp;
@@ -91,6 +92,9 @@ pub struct Job {
     /// Separate audio track of the chosen quality (HLS or video sites).
     #[serde(default)]
     pub audio_url: Option<String>,
+    /// None = the download folder from Options. Not settable by the browser extension.
+    #[serde(skip)]
+    pub dir: Option<PathBuf>,
 }
 
 /// How the core reaches back into the UI. Both may be called from any thread.
@@ -149,7 +153,7 @@ impl Core {
             let req = Request {
                 url,
                 headers: job.headers,
-                dir: data.settings.dir.clone(),
+                dir: job.dir.unwrap_or_else(|| data.settings.dir.clone()),
                 file_name: job.file_name,
                 connections: data.settings.connections,
                 kind,

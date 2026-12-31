@@ -7,6 +7,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 
+const VIDEO_SITES: [&str; 13] = [
+    "youtube.com", "youtu.be", "vimeo.com", "instagram.com", "x.com", "twitter.com", "tiktok.com",
+    "facebook.com", "fb.watch", "dailymotion.com", "twitch.tv", "reddit.com", "bilibili.com",
+];
+
+pub fn is_video_page(url: &str) -> bool {
+    let host = url.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("").to_ascii_lowercase();
+    VIDEO_SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}")))
+}
+
 /// One downloadable quality of a page.
 #[derive(Serialize, Clone, Debug)]
 pub struct Choice {

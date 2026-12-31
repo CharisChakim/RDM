@@ -1,6 +1,6 @@
 //! Localhost API the browser extension talks to (IDM uses ws://127.0.0.1:1001 for the same job).
 
-use crate::{ytdlp, Core, Job};
+use crate::{mcp, ytdlp, Core, Job};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -27,6 +27,7 @@ pub async fn run(core: Arc<Core>) {
         .route("/page/formats", post(page_formats))
         .route("/show", post(show))
         .route("/open", post(open))
+        .route("/mcp", post(mcp::serve))
         .with_state(core);
     match tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await {
         Ok(listener) => {

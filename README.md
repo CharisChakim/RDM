@@ -27,7 +27,7 @@ You need Windows and a stable [Rust toolchain](https://rustup.rs).
 
 ```
 engine/      download engine (library) + tests
-core/        download list, persistence, localhost API for the extension, yt-dlp resolver
+core/        download list, persistence, localhost API for the extension, MCP server for AI agents, yt-dlp resolver
 desktop/     native Windows app: Slint UI (software renderer, no browser engine), tray, autostart
 cli/         `rdm` command-line front end, used for benchmarks
 extension/   Chrome/Edge MV3 extension
@@ -120,6 +120,34 @@ What the extension does:
 - **Video:** media responses (`video/*`, `audio/*`, HLS playlists, ≥256 KB) are listed per tab. Each HLS stream is expanded into its qualities, and child playlists (single qualities, audio tracks) are hidden because they would only repeat those choices. Like IDM's panel, a **Download this video** button pins itself to the corner of a video as soon as it starts playing. It only does this for real videos (at least 320×180 and longer than 10 s, so not ads or animated thumbnails), it also shows on hover, and × hides it for that page. When playback starts, the qualities are fetched in the background, and the button shows the best one (for example `2160p60`). On YouTube, clicking opens the full list in about 60 ms instead of after the ~10 s yt-dlp needs. If the network shows nothing usable, as on YouTube, the list comes from the page itself through yt-dlp. The popup has the same list and a **Find qualities** button.
 - **Files linked on the page:** the popup scans the page for links to downloadable files (archives, installers, documents, audio and video, plus any `<a download>`). Tick the ones you want and send them to RDM together, like IDM's "Download all links".
 - **Right-click → Download with RDM** works on links, images, video and audio.
+
+## Use RDM from AI agents
+
+While RDM is running, it is also an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:47123/mcp`. Any agent that supports MCP over HTTP can download with it.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http --scope user rdm http://127.0.0.1:47123/mcp
+```
+
+Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.rdm]
+url = "http://127.0.0.1:47123/mcp"
+```
+
+Then ask for a download in plain words, for example "download this with RDM into the assets folder".
+
+| Tool | What it does |
+|---|---|
+| `download` | Starts a file, `.m3u8` stream or video page. Optional: `dir` (absolute folder), `file_name`, `quality` (for example `720p` or `audio`; the default is the best) |
+| `list_qualities` | Lists the qualities of a stream or video page |
+| `download_status` | Progress, saved path and errors. `wait_seconds` (up to 50) waits for the download to end |
+| `pause_download`, `resume_download` | Stop and continue a download |
+
+Agents' downloads appear in the list like any other, but don't bring the window up. They never overwrite an existing file; a taken name becomes `name (1).ext`. Agents can't delete downloads or read the rest of the list. Requests that come from a browser, including extensions, are refused on this address because it can save to any folder.
 
 ## Benchmark
 
