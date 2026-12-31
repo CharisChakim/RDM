@@ -9,7 +9,7 @@
 Every file is split across up to 32 connections and written straight into place.<br>
 It catches your browser's downloads, saves the video you're watching, and takes orders from Claude Code or Codex.
 
-[Get it running](#get-it-running) · [Use it from an AI agent](#use-rdm-from-ai-agents) · [How the engine works](#how-the-engine-works)
+**[Download for Windows](https://github.com/CharisChakim/RDM/releases/latest)** · [Use it from an AI agent](#use-rdm-from-ai-agents) · [How the engine works](#how-the-engine-works)
 
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D6) ![Rust](https://img.shields.io/badge/Rust-stable-CE422B) ![MCP](https://img.shields.io/badge/MCP-server_built_in-6E56CF) ![Idle memory](https://img.shields.io/badge/idle_in_tray-3_MB-2EA043)
 
@@ -40,17 +40,11 @@ Memory was measured on the same PC; [details below](#background-use). The things
 
 ## Get it running
 
-You need Windows and a stable [Rust toolchain](https://rustup.rs).
-
-```bash
-git clone https://github.com/CharisChakim/RDM.git
-cd RDM
-cargo run --release -p rdm-desktop
-```
+Download `RDM_<version>_x64-setup.exe` from the [latest release](https://github.com/CharisChakim/RDM/releases/latest) and run it. It installs for your user only and doesn't ask for admin rights. The installer isn't code-signed, so SmartScreen may warn you: choose **More info → Run anyway**, or [build RDM yourself](#build-and-run).
 
 Then add what you need:
 
-1. **Browser downloads and video:** [install the extension](#install-the-extension-chrome--edge) in Chrome or Edge.
+1. **Browser downloads and video:** unzip `RDM_<version>_extension.zip` from the same release and [install the extension](#install-the-extension-chrome--edge) in Chrome or Edge.
 2. **AI agents:** [one command](#use-rdm-from-ai-agents) connects Claude Code or Codex.
 3. **YouTube and other video pages:** `winget install yt-dlp.yt-dlp`, plus Node. Add `ffmpeg` to get `.mp4` files from streams.
 
@@ -99,7 +93,7 @@ Agents' downloads appear in the list like any other, but don't bring the window 
 ## Install the extension (Chrome / Edge)
 
 1. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the `extension/` folder.
+2. Click **Load unpacked** and pick the `extension/` folder (from the release zip or from this repository). Keep the folder where it is; the browser loads it from there.
 3. If IDM is installed, turn off its browser integration, not just its extension: in IDM go to **Options → General** and untick **Use advanced browser integration**. IDM captures downloads system-wide through its network driver, so it grabs them before any extension sees them. In testing it took every `.zip` from a fresh Chrome profile with no IDM extension, even after `IDMan.exe` had been closed.
 
 What the extension does:
@@ -130,6 +124,8 @@ bench/       IDM vs RDM benchmark script + local test server (Range, per-connect
 - **Video pages: YouTube, Vimeo, Instagram, X, TikTok and others.** These sites don't expose plain media URLs, so RDM asks [yt-dlp](https://github.com/yt-dlp/yt-dlp) to resolve the page into stream URLs. It offers one choice per resolution, preferring H.264 and stereo AAC for compatibility, plus an audio-only option. The RDM engine then downloads video and audio at the same time, each multi-connection and resumable, and ffmpeg joins them. This is the same split IDM uses: something finds the streams, and the engine downloads them. Install yt-dlp with `winget install yt-dlp.yt-dlp`. For YouTube it uses Node as its JavaScript runtime.
 
 ## Build and run
+
+You need Windows and a stable [Rust toolchain](https://rustup.rs).
 
 Run all tests:
 
@@ -169,7 +165,7 @@ The installer puts RDM in `%LOCALAPPDATA%\Programs\RDM`. The download list and s
 
 ### Updating
 
-1. Pull the latest code and build the installer as above.
+1. Download the latest release, or pull the latest code and build the installer as above.
 2. Run the installer. It closes a running RDM and replaces it.
 3. Open `chrome://extensions` (or `edge://extensions`), click **Reload** on RDM Integration, then refresh tabs that were already open.
 
