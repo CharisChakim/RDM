@@ -34,7 +34,7 @@ It catches your browser's downloads, saves the video you're watching, and takes 
 | End of a download | Rename | Merge the parts |
 | Built-in MCP server for AI agents | **Yes** | No |
 | Queue, scheduler, speed limiter | Not yet | Yes |
-| Price | Free | Paid after a 30-day trial |
+| Price | Free, open source (MIT) | Paid after a 30-day trial |
 
 Memory was measured on the same PC; [details below](#background-use). The things RDM can't do yet are listed under [Known gaps](#known-gaps-vs-idm).
 
@@ -209,3 +209,9 @@ cargo build --release -p rdm-cli
 - Form-POST downloads are left to the browser.
 - HLS downloads restart from the beginning instead of resuming.
 - There is no queue, scheduler or speed limiter.
+
+## License
+
+RDM's own code is under the [MIT License](LICENSE). The libraries it uses keep their own licenses. The user interface is built with [Slint](https://slint.dev), used under its royalty-free license.
+
+<a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" height="64" alt="Made with Slint"></a>
