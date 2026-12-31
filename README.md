@@ -1,16 +1,89 @@
+<div align="center">
+
 <img src="extension/icon128.png" width="96" alt="RDM logo">
 
 # RDM: Rust Download Manager
 
-A personal IDM-style download manager for Windows: a multi-connection Rust engine, a native desktop UI, and a Chrome/Edge extension that takes over browser downloads and detects videos.
+**The IDM-style download manager for Windows that your AI agent can use too.**
 
-## Quick start
+Every file is split across up to 32 connections and written straight into place.<br>
+It catches your browser's downloads, saves the video you're watching, and takes orders from Claude Code or Codex.
+
+[Get it running](#get-it-running) · [Use it from an AI agent](#use-rdm-from-ai-agents) · [How the engine works](#how-the-engine-works)
+
+![Windows](https://img.shields.io/badge/Windows-x64-0078D6) ![Rust](https://img.shields.io/badge/Rust-stable-CE422B) ![MCP](https://img.shields.io/badge/MCP-server_built_in-6E56CF) ![Idle memory](https://img.shields.io/badge/idle_in_tray-3_MB-2EA043)
+
+<img src="design/screenshot.png" width="860" alt="RDM downloading a file, with one block per connection in the progress bar">
+
+</div>
+
+## Why RDM
+
+- **Your agent gets a real download manager.** An agent that runs `curl` on a 5 GB file gets one connection and a command that may time out. With RDM it hands over the URL, gets an id back and checks in when it wants. You watch the same download in the app, and can pause it there.
+- **No "assembling" at 99%.** IDM saves parts to temporary files and merges them at the end. RDM writes each segment directly into its final position in one file, so when the last byte arrives, it's done.
+- **Pick up where you left off.** Progress is saved every second. Pause, reboot, come back tomorrow, and RDM checks that the file on the server hasn't changed before it continues. (The server has to support resuming, and `.m3u8` streams start over.)
+- **Video, with the quality you want.** A button appears on the playing video. YouTube, Vimeo, Instagram, X, TikTok and plain `.m3u8` streams work, separate audio tracks included.
+- **3 MB in the tray.** That's what it uses after starting with Windows, at 0% CPU. The window is native, with no Electron or WebView behind it.
+
+### Next to IDM
+
+| | RDM | IDM 6.42 |
+|---|---|---|
+| Memory after starting with Windows, tray only | **3 MB** | 11 MB |
+| Splits a file across connections | Up to 32 | Up to 32 |
+| End of a download | Rename | Merge the parts |
+| Built-in MCP server for AI agents | **Yes** | No |
+| Queue, scheduler, speed limiter | Not yet | Yes |
+| Price | Free | Paid after a 30-day trial |
+
+Memory was measured on the same PC; [details below](#background-use). The things RDM can't do yet are listed under [Known gaps](#known-gaps-vs-idm).
+
+## Get it running
 
 You need Windows and a stable [Rust toolchain](https://rustup.rs).
 
-1. **Run the app:** `cargo run --release -p rdm-desktop`
-2. **Add the browser extension:** see [Install the extension](#install-the-extension-chrome--edge).
-3. **Optional tools:** [yt-dlp](https://github.com/yt-dlp/yt-dlp) and Node for video pages such as YouTube, `ffmpeg` to produce `.mp4` files from streams, and NSIS to build the installer.
+```bash
+git clone https://github.com/CharisChakim/RDM.git
+cd RDM
+cargo run --release -p rdm-desktop
+```
+
+Then add what you need:
+
+1. **Browser downloads and video:** [install the extension](#install-the-extension-chrome--edge) in Chrome or Edge.
+2. **AI agents:** [one command](#use-rdm-from-ai-agents) connects Claude Code or Codex.
+3. **YouTube and other video pages:** `winget install yt-dlp.yt-dlp`, plus Node. Add `ffmpeg` to get `.mp4` files from streams.
+
+## Use RDM from AI agents
+
+While RDM is running, it is also an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:47123/mcp`. Any agent that supports MCP over HTTP can download with it, and there is nothing extra to install.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http --scope user rdm http://127.0.0.1:47123/mcp
+```
+
+Codex:
+
+```bash
+codex mcp add rdm --url http://127.0.0.1:47123/mcp
+```
+
+Then ask in plain words:
+
+> Download the Ubuntu ISO with RDM into `D:\isos` and tell me when it's done.
+
+> Get the audio of this YouTube video with RDM and put it in the project's `assets` folder.
+
+| Tool | What it does |
+|---|---|
+| `download` | Starts a file, `.m3u8` stream or video page. Optional: `dir` (absolute folder), `file_name`, `quality` (for example `720p` or `audio`; the default is the best) |
+| `list_qualities` | Lists the qualities of a stream or video page |
+| `download_status` | Progress, saved path and errors. `wait_seconds` (up to 50) waits for the download to end |
+| `pause_download`, `resume_download` | Stop and continue a download |
+
+Agents' downloads appear in the list like any other, but don't bring the window up. They never overwrite an existing file; a taken name becomes `name (1).ext`. Agents can't delete downloads or read the rest of the list. Requests that come from a browser, including extensions, are refused on this address because it can save to any folder.
 
 ## Using the app
 
@@ -22,6 +95,18 @@ You need Windows and a stable [Rust toolchain](https://rustup.rs).
 - **Select several:** `Ctrl+click`, `Shift+click` or `Ctrl+A`. `Delete` removes the selection.
 - **Filter:** the sidebar groups downloads by type (compressed, documents, music, programs, video) and by status (unfinished, finished).
 - **Options:** download folder, connections per download (1 to 32) and **Start with Windows**.
+
+## Install the extension (Chrome / Edge)
+
+1. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
+2. Click **Load unpacked** and pick the `extension/` folder.
+3. If IDM is installed, turn off its browser integration, not just its extension: in IDM go to **Options → General** and untick **Use advanced browser integration**. IDM captures downloads system-wide through its network driver, so it grabs them before any extension sees them. In testing it took every `.zip` from a fresh Chrome profile with no IDM extension, even after `IDMan.exe` had been closed.
+
+What the extension does:
+- **Downloads:** each browser download is paused and handed to RDM with the browser's own Cookie, Referer and User-Agent. The browser copy is then cancelled. If RDM isn't running, the browser keeps the download.
+- **Video:** media responses (`video/*`, `audio/*`, HLS playlists, ≥256 KB) are listed per tab. Each HLS stream is expanded into its qualities, and child playlists (single qualities, audio tracks) are hidden because they would only repeat those choices. Like IDM's panel, a **Download this video** button pins itself to the corner of a video as soon as it starts playing. It only does this for real videos (at least 320×180 and longer than 10 s, so not ads or animated thumbnails), it also shows on hover, and × hides it for that page. When playback starts, the qualities are fetched in the background, and the button shows the best one (for example `2160p60`). On YouTube, clicking opens the full list in about 60 ms instead of after the ~10 s yt-dlp needs. If the network shows nothing usable, as on YouTube, the list comes from the page itself through yt-dlp. The popup has the same list and a **Find qualities** button.
+- **Files linked on the page:** the popup scans the page for links to downloadable files (archives, installers, documents, audio and video, plus any `<a download>`). Tick the ones you want and send them to RDM together, like IDM's "Download all links".
+- **Right-click → Download with RDM** works on links, images, video and audio.
 
 ## Project layout
 
@@ -108,46 +193,6 @@ Measured idle footprint (private memory / CPU). The UI is Slint with its softwar
 The earlier WebView2 UI (Tauri) needed about 99 MB with the window open.
 
 The app listens on `127.0.0.1:47123` for the extension. It rejects requests that carry a web page `Origin`.
-
-## Install the extension (Chrome / Edge)
-
-1. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the `extension/` folder.
-3. If IDM is installed, turn off its browser integration, not just its extension: in IDM go to **Options → General** and untick **Use advanced browser integration**. IDM captures downloads system-wide through its network driver, so it grabs them before any extension sees them. In testing it took every `.zip` from a fresh Chrome profile with no IDM extension, even after `IDMan.exe` had been closed.
-
-What the extension does:
-- **Downloads:** each browser download is paused and handed to RDM with the browser's own Cookie, Referer and User-Agent. The browser copy is then cancelled. If RDM isn't running, the browser keeps the download.
-- **Video:** media responses (`video/*`, `audio/*`, HLS playlists, ≥256 KB) are listed per tab. Each HLS stream is expanded into its qualities, and child playlists (single qualities, audio tracks) are hidden because they would only repeat those choices. Like IDM's panel, a **Download this video** button pins itself to the corner of a video as soon as it starts playing. It only does this for real videos (at least 320×180 and longer than 10 s, so not ads or animated thumbnails), it also shows on hover, and × hides it for that page. When playback starts, the qualities are fetched in the background, and the button shows the best one (for example `2160p60`). On YouTube, clicking opens the full list in about 60 ms instead of after the ~10 s yt-dlp needs. If the network shows nothing usable, as on YouTube, the list comes from the page itself through yt-dlp. The popup has the same list and a **Find qualities** button.
-- **Files linked on the page:** the popup scans the page for links to downloadable files (archives, installers, documents, audio and video, plus any `<a download>`). Tick the ones you want and send them to RDM together, like IDM's "Download all links".
-- **Right-click → Download with RDM** works on links, images, video and audio.
-
-## Use RDM from AI agents
-
-While RDM is running, it is also an [MCP](https://modelcontextprotocol.io) server at `http://127.0.0.1:47123/mcp`. Any agent that supports MCP over HTTP can download with it.
-
-Claude Code:
-
-```bash
-claude mcp add --transport http --scope user rdm http://127.0.0.1:47123/mcp
-```
-
-Codex, in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.rdm]
-url = "http://127.0.0.1:47123/mcp"
-```
-
-Then ask for a download in plain words, for example "download this with RDM into the assets folder".
-
-| Tool | What it does |
-|---|---|
-| `download` | Starts a file, `.m3u8` stream or video page. Optional: `dir` (absolute folder), `file_name`, `quality` (for example `720p` or `audio`; the default is the best) |
-| `list_qualities` | Lists the qualities of a stream or video page |
-| `download_status` | Progress, saved path and errors. `wait_seconds` (up to 50) waits for the download to end |
-| `pause_download`, `resume_download` | Stop and continue a download |
-
-Agents' downloads appear in the list like any other, but don't bring the window up. They never overwrite an existing file; a taken name becomes `name (1).ext`. Agents can't delete downloads or read the rest of the list. Requests that come from a browser, including extensions, are refused on this address because it can save to any folder.
 
 ## Benchmark
 
