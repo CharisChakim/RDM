@@ -19,6 +19,9 @@ use std::time::Duration;
 
 slint::include_modules!();
 
+/// The maker's PayPal.Me page. .github/FUNDING.yml and the README link to it too.
+const PAYPAL_URL: &str = "https://paypal.me/undagicc";
+
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 static REDRAW_PENDING: AtomicBool = AtomicBool::new(false);
 
@@ -474,12 +477,15 @@ fn completed_file(status: Status, path: Option<&Path>) -> Option<&Path> {
 }
 
 fn shell_open(path: &Path) -> bool {
+    std::path::absolute(path).is_ok_and(|p| shell_execute(p.as_os_str()))
+}
+
+fn shell_execute(target: &std::ffi::OsStr) -> bool {
     use windows::core::HSTRING;
     use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
-    let Ok(path) = std::path::absolute(path) else { return false };
-    // SAFETY: the UTF-16 path lives through the call. No command line or parameters.
-    let result = unsafe { ShellExecuteW(None, None, &HSTRING::from(path.as_path()), None, None, SW_SHOWNORMAL) };
+    // SAFETY: the UTF-16 target lives through the call. No command line or parameters.
+    let result = unsafe { ShellExecuteW(None, None, &HSTRING::from(target), None, None, SW_SHOWNORMAL) };
     result.0 as isize > 32
 }
 
@@ -619,6 +625,9 @@ fn wire(win: &AppWindow) {
             ui.win.set_opt_autostart(s.autostart);
             ui.win.set_dialog("options".into());
         });
+    });
+    win.on_donate_paypal(|| {
+        shell_execute(PAYPAL_URL.as_ref());
     });
     win.on_options_save(|| {
         let mut settings = None;

@@ -427,6 +427,7 @@ export component AppWindow inherits Window {
     callback options-clicked();
     callback options-save();
     callback browse-clicked();
+    callback donate-paypal();
     callback select-all();
     callback paste();
 
@@ -496,6 +497,7 @@ export component AppWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
                 Text { text: root.totals; vertical-alignment: center; color: Theme.muted; }
                 Rectangle { width: 10px; }
+                ToolButton { icon: @image-url("icons/coffee.svg"); text: root.narrow ? "" : "Donate"; clicked => { root.dialog = "donate"; } }
                 ToolButton { icon: @image-url("icons/gear.svg"); text: "Options"; clicked => { root.options-clicked(); } }
             }
 
@@ -693,6 +695,31 @@ export component AppWindow inherits Window {
             spacing: 8px;
             Button { text: "Cancel"; clicked => { root.dialog = ""; keys.focus(); } }
             Button { text: "Save"; primary: true; clicked => { root.options-save(); } }
+        }
+    }
+
+    if root.dialog == "donate": Modal {
+        title: "Support RDM";
+        Text { text: "RDM is free. If it saves you time, a coffee for its maker keeps it going. Thank you!"; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 16px;
+            // A QR code needs its white background to scan, in dark mode too. 53 modules, 4 px each.
+            Image { source: @image-url("icons/donate-qris.svg"); width: 212px; height: 212px; image-rendering: pixelated; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text { text: "QRIS (Indonesia)"; font-weight: 600; color: Theme.text; }
+                Text { text: "Scan it with any bank or e-wallet app that supports QRIS, then enter the amount you like."; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+                Rectangle { height: 8px; }
+                Text { text: "PayPal (international)"; font-weight: 600; color: Theme.text; }
+                Text { text: "Opens PayPal in your browser, where you choose the amount."; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Close"; clicked => { root.dialog = ""; keys.focus(); } }
+            Button { text: "Donate with PayPal"; primary: true; clicked => { root.donate-paypal(); } }
         }
     }
 

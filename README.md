@@ -210,6 +210,10 @@ cargo build --release -p rdm-cli
 - HLS downloads restart from the beginning instead of resuming.
 - There is no queue, scheduler or speed limiter.
 
+## Support RDM
+
+RDM is free. If it saves you time, **Donate** in the app's toolbar opens a QRIS code (Indonesia) and a [PayPal.Me](https://paypal.me/undagicc) link.
+
 ## License
 
 RDM's own code is under the [MIT License](LICENSE). The libraries it uses keep their own licenses. The user interface is built with [Slint](https://slint.dev), used under its royalty-free license.
